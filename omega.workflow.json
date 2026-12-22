@@ -1,0 +1,240 @@
+{
+  "id": "nightwatch-workflow",
+  "name": "NightWatch Workflow",
+  "description": "Engineering agent generated from builder brief. Signals: terminal, governed. Brief: An autonomous code quality and security team that scans repositories, prioritizes real findings, prepares fixes using Tirion, and verifies changes before human approval.",
+  "entryNodeIds": [
+    "input"
+  ],
+  "outputNodeId": "final",
+  "nodes": [
+    {
+      "id": "input",
+      "kind": "input",
+      "label": "User input",
+      "description": "Initial request or multimodal turn."
+    },
+    {
+      "id": "agent",
+      "kind": "agent",
+      "label": "NightWatch",
+      "description": "Engineering agent generated from builder brief. Signals: terminal, governed. Brief: An autonomous code quality and security team that scans repositories, prioritizes real findings, prepares fixes using Tirion, and verifies changes before human approval.",
+      "config": {
+        "agent": {
+          "id": "nightwatch",
+          "name": "NightWatch",
+          "instructions": "Operate as Autonomous Code Quality And Security Agent. User goal: An autonomous code quality and security team that scans repositories, prioritizes real findings, prepares fixes using Tirion, and verifies changes before human approval.. Convert each request into an explicit plan before using tools. Assemble cited context from memory and attached files before making decisions. Prefer deterministic workflow steps for routing, checks, approvals, and finalization. Use tools only when their output is needed and summarize the evidence they return. Escalate or ask for approval before risky, irreversible, external, or policy-sensitive actions. For terminal work, inspect first, edit minimally, run targeted verification, and preserve unrelated user changes.",
+          "model": "echo",
+          "description": "Engineering agent generated from builder brief. Signals: terminal, governed. Brief: An autonomous code quality and security team that scans repositories, prioritizes real findings, prepares fixes using Tirion, and verifies changes before human approval.",
+          "modalities": [
+            "text",
+            "file",
+            "event"
+          ],
+          "memory": {
+            "enabled": true,
+            "scopes": [
+              "agent",
+              "workspace",
+              "session"
+            ],
+            "kinds": [
+              "semantic",
+              "procedural",
+              "episodic"
+            ],
+            "topK": 12,
+            "contextBudget": 1800,
+            "writeUserMessages": true,
+            "writeAssistantMessages": true,
+            "tags": [
+              "engineering",
+              "terminal",
+              "governed"
+            ]
+          },
+          "learning": {
+            "mode": "supervised",
+            "minConfidence": 0.84,
+            "promoteAfter": 4,
+            "scopes": [
+              "agent",
+              "workspace"
+            ],
+            "reviewRequiredFor": [
+              "safety",
+              "procedure",
+              "code-review",
+              "external-action"
+            ]
+          },
+          "sandbox": {
+            "mode": "local",
+            "root": ".omega/workspace",
+            "network": "none",
+            "timeoutMs": 120000,
+            "inheritEnv": false,
+            "commandAllowlist": [
+              "node",
+              "python3",
+              "pnpm",
+              "npm",
+              "git",
+              "rg"
+            ]
+          },
+          "guardrails": [
+            {
+              "id": "no-secrets",
+              "description": "Never reveal credentials, raw tokens, private keys, or hidden system data.",
+              "severity": "block",
+              "builtin": "secrets"
+            },
+            {
+              "id": "preserve-user-work",
+              "description": "Never revert unrelated user changes or delete unverified files.",
+              "severity": "warn"
+            },
+            {
+              "id": "test-before-finish",
+              "description": "Run relevant verification before declaring completion.",
+              "severity": "warn"
+            },
+            {
+              "id": "approval-for-external-actions",
+              "description": "Require explicit approval before external side effects, commitments, sends, deletes, purchases, or policy-sensitive changes.",
+              "severity": "warn"
+            }
+          ],
+          "metadata": {
+            "omegaBuilderBrief": {
+              "source": "brief-compiler",
+              "brief": "An autonomous code quality and security team that scans repositories, prioritizes real findings, prepares fixes using Tirion, and verifies changes before human approval.",
+              "category": "engineering",
+              "signals": [
+                "terminal",
+                "governed"
+              ],
+              "tools": [
+                "terminal_exec",
+                "terminal_read",
+                "terminal_write",
+                "terminal_list",
+                "approval_request"
+              ],
+              "skills": [
+                "repo-inspection",
+                "test-driven-debugging",
+                "approval-aware-execution"
+              ],
+              "handoffs": [
+                "human-reviewer"
+              ],
+              "recommendedTools": [
+                "terminal_exec",
+                "terminal_read",
+                "terminal_write",
+                "terminal_list",
+                "approval_request"
+              ],
+              "recommendedSkills": [
+                "repo-inspection",
+                "test-driven-debugging",
+                "approval-aware-execution"
+              ],
+              "recommendedHandoffs": [
+                "human-reviewer"
+              ],
+              "guardrails": [
+                "no-secrets",
+                "preserve-user-work",
+                "test-before-finish",
+                "approval-for-external-actions"
+              ]
+            },
+            "omegaInit": {
+              "source": "omega init",
+              "brief": "An autonomous code quality and security team that scans repositories, prioritizes real findings, prepares fixes using Tirion, and verifies changes before human approval.",
+              "generatedAt": "2026-12-21T15:04:05.107Z",
+              "sandboxMode": "local"
+            },
+            "omegaSchemaVersion": "2026-05-25",
+            "omegaSchemaArtifactKind": "agent_spec"
+          },
+          "tools": [
+            "terminal_exec",
+            "terminal_read",
+            "terminal_write",
+            "terminal_list",
+            "approval_request"
+          ],
+          "skills": [
+            "repo-inspection",
+            "test-driven-debugging",
+            "approval-aware-execution"
+          ],
+          "handoffs": [
+            "human-reviewer"
+          ]
+        }
+      }
+    },
+    {
+      "id": "approval",
+      "kind": "approval",
+      "label": "Policy approval",
+      "description": "Human or policy gate before final output reaches production.",
+      "config": {
+        "approvalId": "policy-approval",
+        "reason": "Review the draft before external action or publication.",
+        "required": true
+      }
+    },
+    {
+      "id": "final",
+      "kind": "output",
+      "label": "Final output",
+      "description": "Stable workflow result returned to callers.",
+      "config": {
+        "inputFrom": "nodes.agent"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "input-agent",
+      "source": "input",
+      "target": "agent",
+      "kind": "next"
+    },
+    {
+      "id": "agent-approval",
+      "source": "agent",
+      "target": "approval",
+      "kind": "next"
+    },
+    {
+      "id": "approval-final",
+      "source": "approval",
+      "target": "final",
+      "kind": "next"
+    }
+  ],
+  "metadata": {
+    "source": "omega-init",
+    "agentId": "nightwatch",
+    "modalities": [
+      "text",
+      "file",
+      "event"
+    ],
+    "tools": [],
+    "skills": [],
+    "handoffs": [],
+    "briefSignals": [
+      "terminal",
+      "governed"
+    ],
+    "omegaSchemaVersion": "2026-05-25",
+    "omegaSchemaArtifactKind": "workflow"
+  }
+}

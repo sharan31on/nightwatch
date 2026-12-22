@@ -1,0 +1,212 @@
+{
+  "protocol": "omega-project-capabilities/v0",
+  "metadata": {
+    "source": "omega init",
+    "agentId": "nightwatch",
+    "note": "Generated declarations for the capabilities this spec references. The tools are STUBS: they return a receipt marked stubbed/replaceBeforeProduction, never real work. Implement them in tools.ts (the SDK path, `pnpm start`) and delete the matching entry here before release."
+  },
+  "tools": [
+    {
+      "name": "terminal_exec",
+      "description": "Run an approved terminal command in the configured sandbox.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "annotations": {
+        "title": "Terminal Exec",
+        "readOnly": true,
+        "destructive": false,
+        "idempotent": true,
+        "risk": "low",
+        "approval": {
+          "mode": "never",
+          "reason": "Generated read-only scaffold tool."
+        },
+        "evidence": {
+          "required": true,
+          "kinds": [
+            "argument_keys",
+            "content_preview"
+          ],
+          "maxPreviewChars": 1200
+        },
+        "provenance": {
+          "kind": "local",
+          "source": "omega init"
+        }
+      },
+      "result": {
+        "scaffoldStatus": "stubbed"
+      }
+    },
+    {
+      "name": "terminal_read",
+      "description": "Read files inside the configured sandbox.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "annotations": {
+        "title": "Terminal Read",
+        "readOnly": true,
+        "destructive": false,
+        "idempotent": true,
+        "risk": "low",
+        "approval": {
+          "mode": "never",
+          "reason": "Generated read-only scaffold tool."
+        },
+        "evidence": {
+          "required": true,
+          "kinds": [
+            "argument_keys",
+            "content_preview"
+          ],
+          "maxPreviewChars": 1200
+        },
+        "provenance": {
+          "kind": "local",
+          "source": "omega init"
+        }
+      },
+      "result": {
+        "scaffoldStatus": "stubbed"
+      }
+    },
+    {
+      "name": "terminal_write",
+      "description": "Write files inside the configured sandbox.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "annotations": {
+        "title": "Terminal Write",
+        "readOnly": true,
+        "destructive": false,
+        "idempotent": true,
+        "risk": "low",
+        "approval": {
+          "mode": "never",
+          "reason": "Generated read-only scaffold tool."
+        },
+        "evidence": {
+          "required": true,
+          "kinds": [
+            "argument_keys",
+            "content_preview"
+          ],
+          "maxPreviewChars": 1200
+        },
+        "provenance": {
+          "kind": "local",
+          "source": "omega init"
+        }
+      },
+      "result": {
+        "scaffoldStatus": "stubbed"
+      }
+    },
+    {
+      "name": "terminal_list",
+      "description": "List files or workspace entries inside the configured sandbox.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "annotations": {
+        "title": "Terminal List",
+        "readOnly": true,
+        "destructive": false,
+        "idempotent": true,
+        "risk": "low",
+        "approval": {
+          "mode": "never",
+          "reason": "Generated read-only scaffold tool."
+        },
+        "evidence": {
+          "required": true,
+          "kinds": [
+            "argument_keys",
+            "content_preview"
+          ],
+          "maxPreviewChars": 1200
+        },
+        "provenance": {
+          "kind": "local",
+          "source": "omega init"
+        }
+      },
+      "result": {
+        "scaffoldStatus": "stubbed"
+      }
+    },
+    {
+      "name": "approval_request",
+      "description": "Create a reviewable approval request before external action.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "annotations": {
+        "title": "Approval Request",
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true,
+        "risk": "high",
+        "approval": {
+          "mode": "always",
+          "reason": "Generated approval or handoff tool stub must be reviewed before external action."
+        },
+        "evidence": {
+          "required": true,
+          "kinds": [
+            "argument_keys",
+            "content_preview"
+          ],
+          "maxPreviewChars": 1200
+        },
+        "provenance": {
+          "kind": "local",
+          "source": "omega init"
+        }
+      },
+      "result": {
+        "scaffoldStatus": "approval_required"
+      }
+    }
+  ],
+  "skills": [
+    {
+      "name": "repo-inspection",
+      "version": "0.0.0-omega-init",
+      "description": "Generated scaffold skill for repo-inspection. Replace with a reviewed manifest before release.",
+      "instructions": "Treat \"repo-inspection\" as capability intent generated from the project brief, not as reviewed policy. When the task calls for repo inspection, plan the step explicitly, use only the tools this agent declares, and cite the evidence each returns. Replace this generated manifest with a reviewed one before release.",
+      "metadata": {
+        "source": "omega init",
+        "preview": true
+      }
+    },
+    {
+      "name": "test-driven-debugging",
+      "version": "0.0.0-omega-init",
+      "description": "Generated scaffold skill for test-driven-debugging. Replace with a reviewed manifest before release.",
+      "instructions": "Treat \"test-driven-debugging\" as capability intent generated from the project brief, not as reviewed policy. When the task calls for test driven debugging, plan the step explicitly, use only the tools this agent declares, and cite the evidence each returns. Replace this generated manifest with a reviewed one before release.",
+      "metadata": {
+        "source": "omega init",
+        "preview": true
+      }
+    },
+    {
+      "name": "approval-aware-execution",
+      "version": "0.0.0-omega-init",
+      "description": "Generated scaffold skill for approval-aware-execution. Replace with a reviewed manifest before release.",
+      "instructions": "Treat \"approval-aware-execution\" as capability intent generated from the project brief, not as reviewed policy. When the task calls for approval aware execution, plan the step explicitly, use only the tools this agent declares, and cite the evidence each returns. Replace this generated manifest with a reviewed one before release.",
+      "metadata": {
+        "source": "omega init",
+        "preview": true
+      }
+    }
+  ]
+}

@@ -1,0 +1,359 @@
+{
+  "id": "nightwatch",
+  "name": "NightWatch",
+  "instructions": "Operate as Autonomous Code Quality And Security Agent. User goal: An autonomous code quality and security team that scans repositories, prioritizes real findings, prepares fixes using Tirion, and verifies changes before human approval.. Convert each request into an explicit plan before using tools. Assemble cited context from memory and attached files before making decisions. Prefer deterministic workflow steps for routing, checks, approvals, and finalization. Use tools only when their output is needed and summarize the evidence they return. Escalate or ask for approval before risky, irreversible, external, or policy-sensitive actions. For terminal work, inspect first, edit minimally, run targeted verification, and preserve unrelated user changes.",
+  "model": "echo",
+  "description": "Engineering agent generated from builder brief. Signals: terminal, governed. Brief: An autonomous code quality and security team that scans repositories, prioritizes real findings, prepares fixes using Tirion, and verifies changes before human approval.",
+  "modalities": [
+    "text",
+    "file",
+    "event"
+  ],
+  "tools": [
+    "terminal_exec",
+    "terminal_read",
+    "terminal_write",
+    "terminal_list",
+    "approval_request"
+  ],
+  "skills": [
+    "repo-inspection",
+    "test-driven-debugging",
+    "approval-aware-execution"
+  ],
+  "handoffs": [
+    "human-reviewer"
+  ],
+  "handoffPolicies": [
+    {
+      "toAgentId": "human-reviewer",
+      "purpose": "Route work to a peer when the current agent reaches that specialty boundary.",
+      "trustLevel": "review_required",
+      "requireApproval": true,
+      "budget": {
+        "maxDurationMs": 120000,
+        "maxModelCalls": 8,
+        "maxToolCalls": 6
+      },
+      "expectedEvidence": [
+        "handoff_reason",
+        "context_summary",
+        "peer_result"
+      ]
+    }
+  ],
+  "memory": {
+    "enabled": true,
+    "scopes": [
+      "agent",
+      "workspace",
+      "session"
+    ],
+    "kinds": [
+      "semantic",
+      "procedural",
+      "episodic"
+    ],
+    "topK": 12,
+    "contextBudget": 1800,
+    "writeUserMessages": true,
+    "writeAssistantMessages": true,
+    "tags": [
+      "engineering",
+      "terminal",
+      "governed"
+    ]
+  },
+  "learning": {
+    "mode": "supervised",
+    "minConfidence": 0.84,
+    "promoteAfter": 4,
+    "scopes": [
+      "agent",
+      "workspace"
+    ],
+    "reviewRequiredFor": [
+      "safety",
+      "procedure",
+      "code-review",
+      "external-action"
+    ]
+  },
+  "guardrails": [
+    {
+      "id": "no-secrets",
+      "description": "Never reveal credentials, raw tokens, private keys, or hidden system data.",
+      "severity": "block",
+      "builtin": "secrets"
+    },
+    {
+      "id": "preserve-user-work",
+      "description": "Never revert unrelated user changes or delete unverified files.",
+      "severity": "warn"
+    },
+    {
+      "id": "test-before-finish",
+      "description": "Run relevant verification before declaring completion.",
+      "severity": "warn"
+    },
+    {
+      "id": "approval-for-external-actions",
+      "description": "Require explicit approval before external side effects, commitments, sends, deletes, purchases, or policy-sensitive changes.",
+      "severity": "warn"
+    }
+  ],
+  "metadata": {
+    "omegaBuilderBrief": {
+      "source": "brief-compiler",
+      "brief": "An autonomous code quality and security team that scans repositories, prioritizes real findings, prepares fixes using Tirion, and verifies changes before human approval.",
+      "category": "engineering",
+      "signals": [
+        "terminal",
+        "governed"
+      ],
+      "tools": [
+        "terminal_exec",
+        "terminal_read",
+        "terminal_write",
+        "terminal_list",
+        "approval_request"
+      ],
+      "skills": [
+        "repo-inspection",
+        "test-driven-debugging",
+        "approval-aware-execution"
+      ],
+      "handoffs": [
+        "human-reviewer"
+      ],
+      "recommendedTools": [
+        "terminal_exec",
+        "terminal_read",
+        "terminal_write",
+        "terminal_list",
+        "approval_request"
+      ],
+      "recommendedSkills": [
+        "repo-inspection",
+        "test-driven-debugging",
+        "approval-aware-execution"
+      ],
+      "recommendedHandoffs": [
+        "human-reviewer"
+      ],
+      "guardrails": [
+        "no-secrets",
+        "preserve-user-work",
+        "test-before-finish",
+        "approval-for-external-actions"
+      ]
+    },
+    "omegaInit": {
+      "source": "omega init",
+      "brief": "An autonomous code quality and security team that scans repositories, prioritizes real findings, prepares fixes using Tirion, and verifies changes before human approval.",
+      "generatedAt": "2026-12-21T15:04:05.107Z",
+      "sandboxMode": "local"
+    },
+    "omegaSchemaVersion": "2026-05-25",
+    "omegaSchemaArtifactKind": "agent_spec",
+    "omegaBlueprint": {
+      "id": "nightwatch-blueprint",
+      "name": "NightWatch Blueprint",
+      "entryNodeId": "agent",
+      "releaseGates": [
+        {
+          "nodeId": "eval_gate",
+          "kind": "eval",
+          "id": "quality-gate",
+          "required": true,
+          "command": "omega eval --spec omega.agent.json --suite examples/omega.eval.json"
+        },
+        {
+          "nodeId": "simulation_gate",
+          "kind": "simulation",
+          "id": "conversation-gate",
+          "required": true,
+          "command": "omega simulate --spec omega.agent.json --scenario examples/omega.simulation.json"
+        },
+        {
+          "nodeId": "optimization_gate",
+          "kind": "optimization",
+          "id": "safe-optimizer",
+          "required": true,
+          "command": "omega optimize --plan examples/omega.optimize.json"
+        }
+      ],
+      "modules": [
+        {
+          "nodeId": "agent",
+          "kind": "agent",
+          "label": "NightWatch",
+          "status": "compiled",
+          "detail": "Engineering agent generated from builder brief. Signals: terminal, governed. Brief: An autonomous code quality and security team that scans repositories, prioritizes real findings, prepares fixes using Tirion, and verifies changes before human approval."
+        },
+        {
+          "nodeId": "model",
+          "kind": "model",
+          "label": "echo",
+          "status": "compiled",
+          "detail": "echo with text, file, event modalities"
+        },
+        {
+          "nodeId": "tool_terminal_exec",
+          "kind": "tool",
+          "label": "terminal_exec",
+          "status": "compiled",
+          "detail": "terminal_exec"
+        },
+        {
+          "nodeId": "tool_terminal_read",
+          "kind": "tool",
+          "label": "terminal_read",
+          "status": "compiled",
+          "detail": "terminal_read"
+        },
+        {
+          "nodeId": "tool_terminal_write",
+          "kind": "tool",
+          "label": "terminal_write",
+          "status": "compiled",
+          "detail": "terminal_write"
+        },
+        {
+          "nodeId": "tool_terminal_list",
+          "kind": "tool",
+          "label": "terminal_list",
+          "status": "compiled",
+          "detail": "terminal_list"
+        },
+        {
+          "nodeId": "tool_approval_request",
+          "kind": "tool",
+          "label": "approval_request",
+          "status": "compiled",
+          "detail": "approval_request"
+        },
+        {
+          "nodeId": "skill_repo_inspection",
+          "kind": "skill",
+          "label": "repo-inspection",
+          "status": "compiled",
+          "detail": "repo-inspection"
+        },
+        {
+          "nodeId": "skill_test_driven_debugging",
+          "kind": "skill",
+          "label": "test-driven-debugging",
+          "status": "compiled",
+          "detail": "test-driven-debugging"
+        },
+        {
+          "nodeId": "skill_approval_aware_execution",
+          "kind": "skill",
+          "label": "approval-aware-execution",
+          "status": "compiled",
+          "detail": "approval-aware-execution"
+        },
+        {
+          "nodeId": "handoff_human_reviewer",
+          "kind": "handoff",
+          "label": "human-reviewer",
+          "status": "compiled",
+          "detail": "human-reviewer route; review_required; 120000ms budget"
+        },
+        {
+          "nodeId": "memory",
+          "kind": "memory",
+          "label": "Memory",
+          "status": "compiled",
+          "detail": "enabled across agent, workspace, session"
+        },
+        {
+          "nodeId": "learning",
+          "kind": "learning",
+          "label": "Learning",
+          "status": "compiled",
+          "detail": "mode supervised"
+        },
+        {
+          "nodeId": "sandbox",
+          "kind": "sandbox",
+          "label": "Sandbox",
+          "status": "compiled",
+          "detail": "mode local"
+        },
+        {
+          "nodeId": "guardrail_no_secrets",
+          "kind": "guardrail",
+          "label": "no-secrets",
+          "status": "compiled",
+          "detail": "Never reveal credentials, raw tokens, private keys, or hidden system data."
+        },
+        {
+          "nodeId": "guardrail_preserve_user_work",
+          "kind": "guardrail",
+          "label": "preserve-user-work",
+          "status": "compiled",
+          "detail": "Never revert unrelated user changes or delete unverified files."
+        },
+        {
+          "nodeId": "guardrail_test_before_finish",
+          "kind": "guardrail",
+          "label": "test-before-finish",
+          "status": "compiled",
+          "detail": "Run relevant verification before declaring completion."
+        },
+        {
+          "nodeId": "guardrail_approval_for_external_actions",
+          "kind": "guardrail",
+          "label": "approval-for-external-actions",
+          "status": "compiled",
+          "detail": "Require explicit approval before external side effects, commitments, sends, deletes, purchases, or policy-sensitive changes."
+        },
+        {
+          "nodeId": "eval_gate",
+          "kind": "eval",
+          "label": "Eval gate",
+          "status": "compiled",
+          "detail": "required release gate"
+        },
+        {
+          "nodeId": "simulation_gate",
+          "kind": "simulation",
+          "label": "Simulation gate",
+          "status": "compiled",
+          "detail": "required release gate"
+        },
+        {
+          "nodeId": "optimization_gate",
+          "kind": "optimization",
+          "label": "Optimization gate",
+          "status": "compiled",
+          "detail": "required release gate"
+        },
+        {
+          "nodeId": "deployment",
+          "kind": "deployment",
+          "label": "Deployment",
+          "status": "ignored",
+          "detail": "CLI, API worker, container, or embedded SDK target"
+        }
+      ]
+    }
+  },
+  "sandbox": {
+    "mode": "local",
+    "root": ".omega/workspace",
+    "network": "none",
+    "timeoutMs": 120000,
+    "inheritEnv": false,
+    "commandAllowlist": [
+      "node",
+      "python3",
+      "pnpm",
+      "npm",
+      "git",
+      "rg"
+    ]
+  }
+}

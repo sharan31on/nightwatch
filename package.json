@@ -1,0 +1,28 @@
+{
+  "name": "nightwatch",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "tsx quickstart.ts",
+    "typecheck": "tsc --noEmit",
+    "validate": "omega validate --spec omega.agent.json --json",
+    "workflow": "omega workflow run omega.workflow.json --input \"hello\" --json",
+    "framework": "omega framework check .omega/framework/*/omega.framework.json --json",
+    "check:scaffold": "tsx scripts/check-scaffold.ts",
+    "audit": "tsx scripts/run-audit.ts",
+    "sonar": "tsx scripts/run-sonar.ts",
+    "risk": "tsx scripts/run-risk-analysis.ts",
+    "remediate": "tsx scripts/run-remediation.ts",
+    "test": "tsx --test tests/**/*.test.ts",
+    "prepack": "npm run check:scaffold"
+  },
+  "dependencies": {
+    "@future-agi/omega-core": "^1.9.0",
+    "@future-agi/omega-sdk": "^1.9.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.21",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3"
+  }
+}

@@ -1,0 +1,13 @@
+.omega/*
+!.omega/first-run.json
+!.omega/first-run-evidence.json
+!.omega/framework/
+node_modules/
+dist/
+.env
+state/
+*.tool-journal.json
+*.checkpoints.jsonl
+runs/*.tmp
+runs/*.lock
+# Keep safe, secret-redacted execution evidence under runs/ selectable for submission.
