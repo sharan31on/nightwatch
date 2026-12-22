@@ -145,6 +145,7 @@ export function redactJson<T extends JsonValue>(value: T): T {
 function buildMinimalEnv(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {
     GIT_TERMINAL_PROMPT: "0",
+    GIT_OPTIONAL_LOCKS: "0",
     NO_COLOR: "1"
   };
   for (const key of ALLOWED_ENV_KEYS) {

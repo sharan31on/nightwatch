@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
@@ -21,6 +22,7 @@ import {
   runStage1Audit
 } from "../omega/audit-workflow.js";
 import {
+  execReadOnlyCommand,
   NIGHTWATCH_ROOT,
   sanitizeRemoteUrl,
   TargetRepositoryError,
@@ -96,6 +98,39 @@ describe("Stage 1 security & target validation", () => {
       () => validateTargetRepoPath(path.join(NIGHTWATCH_ROOT, "package.json")),
       (err: unknown) => err instanceof TargetRepositoryError && err.code === "not_a_directory"
     );
+  });
+
+  it("sets GIT_OPTIONAL_LOCKS=0 for read-only commands and avoids refreshing target .git/index", async () => {
+    await withTempDir("nw-git-locks-", async (baseDir) => {
+      const targetDir = path.join(baseDir, "sample-repo");
+      mkdirSync(targetDir, { recursive: true });
+      initTempGitRepo(targetDir);
+
+      const envCheck = await execReadOnlyCommand(
+        process.execPath,
+        ["-e", "process.stdout.write(process.env.GIT_OPTIONAL_LOCKS ?? '')"],
+        { cwd: targetDir }
+      );
+      assert.equal(envCheck.receipt.exitCode, 0);
+      assert.equal(envCheck.stdout, "0");
+
+      const indexPath = path.join(targetDir, ".git", "index");
+      const indexHashBefore = createHash("sha256").update(readFileSync(indexPath)).digest("hex");
+
+      // Advance a tracked file's mtime without changing content; without GIT_OPTIONAL_LOCKS=0,
+      // `git status` refreshes the stat cache in `.git/index`.
+      const readmePath = path.join(targetDir, "README.md");
+      const futureTime = new Date(Date.now() + 60_000);
+      utimesSync(readmePath, futureTime, futureTime);
+
+      const gitAudit = await runGitAudit(targetDir);
+      assert.equal(gitAudit.status, "succeeded");
+      assert.equal(gitAudit.isDirty, true);
+      assert.deepEqual(gitAudit.statusEntries, ["?? notes.txt"]);
+
+      const indexHashAfter = createHash("sha256").update(readFileSync(indexPath)).digest("hex");
+      assert.equal(indexHashAfter, indexHashBefore);
+    });
   });
 
   it("redacts credentials from Git remote URLs", () => {
