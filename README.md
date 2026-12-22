@@ -8,7 +8,7 @@ Stage 1 local repository audit and Stage 4 remediation operate strictly on a sep
 
 > [!IMPORTANT]
 > **Honest Status Summary**
-> - **Implemented & automated-tested (40/40 passing):** Stage 1 (read-only repo audit), Stage 2 (SonarQube Cloud client & workflow), Stage 3 (local Ollama Risk Analyst & factual-grounding validators), and Stage 4 (remediation orchestration infrastructure, independent clone manager, guards, approval gate, and mocked workflow tests).
+> - **Implemented & automated-tested (45/45 passing):** Stage 1 (read-only repo audit), Stage 2 (SonarQube Cloud client & workflow), Stage 3 (local Ollama Risk Analyst & factual-grounding validators), the integrated Stage 1–3 pipeline (`scripts/run-pipeline.ts`), and Stage 4 (remediation orchestration infrastructure, independent clone manager, guards, approval gate, and mocked workflow tests).
 > - **Live-verified (against the separate sample repo `nightwatch-sample-app`):** Stage 1 local audit, Stage 2 SonarQube Cloud read-only fetch for `sharan31on_nightwatch-sample-app` (`alertStatus: "ERROR"`, 3 open findings — **not** passing), Stage 3 local Ollama `llama3.2:3b` risk analysis (3/3 sample findings assessed, 0 failures), and Stage 4 independent Git clone isolation preflight.
 > - **SonarCloud project status (distinct from sample-app evidence):**
 >   - `sharan31on_nightwatch-sample-app` (separate sample repo): live Stage 2 result shows `alertStatus: "ERROR"` (1 failing condition: `new_security_rating` actual `4` > threshold `1`).
@@ -118,8 +118,10 @@ nightwatch/
 │   ├── run-audit.ts             # Stage 1 CLI
 │   ├── run-sonar.ts             # Stage 2 CLI
 │   ├── run-risk-analysis.ts     # Stage 3 CLI
+│   ├── run-pipeline.ts          # Integrated Stage 1-3 pipeline CLI
 │   └── run-remediation.ts       # Stage 4 CLI
 ├── tests/
+│   ├── pipeline.test.ts
 │   ├── stage1-audit.test.ts
 │   ├── stage2-sonarqube.test.ts
 │   ├── stage3-risk-analyst.test.ts
@@ -155,9 +157,9 @@ npm install
 ```
 
 > [!NOTE]
-> NightWatch reads configuration directly from **shell environment variables** (`process.env`) and does **not** automatically load a `.env` file. `.env.example` is provided strictly as a reference template.
+> The individual stage scripts (`audit`, `sonar`, `risk`, `remediate`) read configuration directly from **shell environment variables** (`process.env`) and do **not** automatically load a `.env` file. By contrast, `npm run pipeline` loads `.env` using Node.js's native `--env-file=.env` flag (`node --env-file=.env --import tsx scripts/run-pipeline.ts`). `.env.example` is provided as a non-secret reference template.
 
-Export the variables you need in your shell before running a stage (never put real tokens in files, scripts, or this README):
+For individual stage scripts (`audit`, `sonar`, `risk`, `remediate`), export the variables you need in your shell before running them, since they do not automatically load `.env`. For the integrated pipeline (`npm run pipeline`), you may store real tokens in a local, Git-ignored `.env` file, but never commit, publish, or place real tokens in source code, scripts, or this README:
 
 ```bash
 # Stage 2 (SonarQube Cloud read-only fetch)
@@ -223,6 +225,41 @@ npm run risk -- --input runs/<stage2-run>.json [--model llama3.2:3b] [--store <p
 npm run risk -- --resume <run-id> [--model llama3.2:3b] [--store <path>]
 ```
 
+### Integrated Pipeline — Stages 1–3
+
+Runs the existing Stage 1–3 Omega workflows sequentially via `node --env-file=.env --import tsx scripts/run-pipeline.ts` (preserving Omega checkpoints, journaling, and per-stage evidence files):
+
+```bash
+npm run pipeline
+```
+
+Execution sequence:
+1. **Stage 1 (`runStage1Audit`):** Read-only target repository audit.
+2. **Stage 2 (`runSonarQubeAudit`):** Read-only SonarQube Cloud analysis.
+3. **Stage 3 (`runRiskAnalysis`):** Local Ollama advisory risk analysis, passing Stage 2's actual `evidenceFilePath` directly as Stage 3's `reportPath`.
+
+Supported options (matching `scripts/run-pipeline.ts`):
+
+| Option | Default | Description |
+|---|---|---|
+| `--target <path>` | `/home/sharan/nightwatch-sample-app` | Target repository path |
+| `--project <key>` | `sharan31on_nightwatch-sample-app` | SonarQube Cloud project key |
+| `--branch <name>` | `main` | SonarQube Cloud branch |
+| `--model <name>` | `OLLAMA_MODEL` or `llama3.2:3b` | Local Ollama model name |
+| `--store <path>` | Default Omega store path | Override Omega workflow store path |
+| `--runs-dir <path>` | Default `runs/` directory | Override evidence output directory |
+| `-h`, `--help` | — | Show usage help |
+
+Behavior and fail-closed guarantees:
+- **Sequential gating:** Stage 2 does not run unless Stage 1 completes cleanly with a valid report and `evidenceFilePath`. Stage 3 does not run unless Stage 2 completes cleanly with `issues.status === "succeeded"`, `issues.truncated === false`, `qualityGate.status === "succeeded"`, no `stepErrors`, a valid report, and `evidenceFilePath`. It rejects Stage 2 `not_connected` and `completed_with_errors`, as well as Stage 3 `ollama_unavailable` and `completed_with_errors`.
+- **JSON pipeline summary:** Prints a secret-redacted `nightwatch.pipeline-summary/v1` JSON object to stdout containing all three run IDs, workflow IDs, statuses, `overallStatus`, evidence file paths, timestamps, relevant finding counts, and `remediation: { enabled: false, tirionInvoked: false }`. Exits with code `1` on failure.
+
+Limitations:
+- **Automatic remediation is disabled** in this integrated pipeline.
+- **Tirion is not invoked** by this pipeline.
+- **Stage 3 recommendations are advisory**, not authoritative — original SonarQube findings and Quality Gate results remain authoritative.
+- **A successful short pipeline run is not proof of the six-hour unattended-run requirement** (and neither a physical pull-the-plug test nor live Tirion remediation has been completed).
+
 ### Stage 4 — Remediation Workflow (Fail-Closed)
 
 > [!WARNING]
@@ -246,10 +283,11 @@ npm run remediate -- --cleanup-clone <clonePath> [--clone-root <dir>]
 ### Other Scripts
 
 ```bash
-npm run typecheck       # tsc --noEmit
-npm test                # tsx --test tests/**/*.test.ts
-npm start               # Runs generated omega init quickstart (echo model)
-npm run check:scaffold  # Generated scaffold check (fails while stub tools remain in tools.ts)
+npm run pipeline -- --help  # Show integrated Stage 1-3 pipeline options
+npm run typecheck           # tsc --noEmit
+npm test                    # tsx --test tests/**/*.test.ts
+npm start                   # Runs generated omega init quickstart (echo model)
+npm run check:scaffold      # Generated scaffold check (fails while stub tools remain in tools.ts)
 ```
 
 ---
@@ -266,7 +304,8 @@ npm test
 Latest verified run (Node `v22.24.0` under WSL Ubuntu):
 
 - **`npm run typecheck` (`tsc --noEmit`):** Passed (0 errors)
-- **`npm test` (`tsx --test tests/**/*.test.ts`):** **40 passed, 0 failed, 0 skipped** across **12 suites**
+- **`npm test` (`tsx --test tests/**/*.test.ts`):** **45 passed, 0 failed, 0 skipped** across **13 suites**
+  - Integrated Pipeline (`tests/pipeline.test.ts`): 5/5 passed (sequential Stage 1 → 2 → 3 execution and defaults, Stage 2 `evidenceFilePath` → Stage 3 `reportPath` handoff, fail-closed gating across Stage 1/2/3 failures, CLI arg parsing/validation, and `package.json` `--env-file=.env` script check)
   - Stage 1 (`tests/stage1-audit.test.ts`): 10/10 passed (target validation, self-scan block, URL credential redaction, read-only inventory/Git/`npm audit`, `GIT_OPTIONAL_LOCKS=0` Git-read hardening, Omega checkpoint pause/resume)
   - Stage 2 (`tests/stage2-sonarqube.test.ts`): 12/12 passed (config/token safety, `not_connected` state, mocked pagination, `quality_gate_details` parsing, `429` retry, timeout, redirect block, checkpoint pause/resume)
   - Stage 3 (`tests/stage3-risk-analyst.test.ts`): 12/12 passed (loopback-only guard, strict ID-free & `impactArea`-free schema, priority calibration, factual-grounding regressions from live runs, partial-assessment counts, receipt preservation, Ollama errors, checkpoint pause/resume)
@@ -334,7 +373,7 @@ Do not conflate the separate sample target project with NightWatch's own SonarCl
 ### Reproducing the Demo Locally
 
 ```bash
-# 1. Verify types and all 40 automated tests
+# 1. Verify types and all 45 automated tests
 npm run typecheck
 npm test
 
