@@ -8,13 +8,13 @@ Stage 1 local repository audit and Stage 4 remediation operate strictly on a sep
 
 > [!IMPORTANT]
 > **Honest Status Summary**
-> - **Implemented & automated-tested (39/39 passing):** Stage 1 (read-only repo audit), Stage 2 (SonarQube Cloud client & workflow), Stage 3 (local Ollama Risk Analyst & factual-grounding validators), and Stage 4 (remediation orchestration infrastructure, independent clone manager, guards, approval gate, and mocked workflow tests).
+> - **Implemented & automated-tested (40/40 passing):** Stage 1 (read-only repo audit), Stage 2 (SonarQube Cloud client & workflow), Stage 3 (local Ollama Risk Analyst & factual-grounding validators), and Stage 4 (remediation orchestration infrastructure, independent clone manager, guards, approval gate, and mocked workflow tests).
 > - **Live-verified (against the separate sample repo `nightwatch-sample-app`):** Stage 1 local audit, Stage 2 SonarQube Cloud read-only fetch for `sharan31on_nightwatch-sample-app` (`alertStatus: "ERROR"`, 3 open findings — **not** passing), Stage 3 local Ollama `llama3.2:3b` risk analysis (3/3 sample findings assessed, 0 failures), and Stage 4 independent Git clone isolation preflight.
 > - **SonarCloud project status (distinct from sample-app evidence):**
 >   - `sharan31on_nightwatch-sample-app` (separate sample repo): live Stage 2 result shows `alertStatus: "ERROR"` (1 failing condition: `new_security_rating` actual `4` > threshold `1`).
->   - `sharan31on_nightwatch` (NightWatch's own repo, created for the hackathon Quality Gate requirement): current Quality Gate status is **`Not computed`** — neither `ERROR` nor passing. No Quality Gate qualification requirement is claimed completed.
+>   - `sharan31on_nightwatch` (NightWatch's own repo, created for the hackathon Quality Gate requirement): Quality Gate is **`PASSED`** using the built-in **Sonar way** gate with **Automatic Analysis** enabled (latest analysis commit: `27c03ec8`, matching GitHub `main` commit `27c03ec`). Not all Sonar issues are resolved — the latest overview reported **19 open issues**, including **one low-impact security issue**.
 > - **Blocked / unavailable / not yet verified:**
->   - **Stage 4 live remediation is BLOCKED (`sandbox_unavailable`)** on the current WSL host because `bubblewrap`, `docker`, `podman`, and `firejail` are absent and Linux user namespaces hold no capabilities. No live Tirion remediation has been executed.
+>   - **Stage 4 live remediation is BLOCKED (`sandbox_unavailable`)** on the current WSL host because `bubblewrap`, `docker`, `podman`, and `firejail` are absent and Linux user namespaces hold no capabilities. No live Tirion remediation has been executed, and live Tirion `--deny-tool` enforcement remains unverified.
 >   - **Automated post-fix SonarCloud rescanning is `not_available`** (`sonar-scanner` CLI is not installed locally).
 >   - **No six-hour unattended execution** and **no physical pull-the-plug crash test** have been performed. Checkpointing and resume are verified via deterministic workflow-step breakpoints.
 >   - **Dashboard UI** (planned Vite + TypeScript light-theme web dashboard) is **not yet implemented**; NightWatch is currently CLI- and JSON-evidence-driven.
@@ -27,7 +27,7 @@ NightWatch separates **authoritative static-analysis facts** from **advisory AI 
 
 | Stage | Workflow ID | Purpose | Status | Live Evidence |
 |---|---|---|---|---|
-| **Stage 1** | `nightwatch-stage1-audit` | Read-only local repo inventory, Git audit, and `npm audit` | Implemented, tested (9/9), live-verified | Local run `workflow_run_2b0379a5-9d5c-4de2-a38a-dee6a806221f` (`completed`, target unmodified) |
+| **Stage 1** | `nightwatch-stage1-audit` | Read-only local repo inventory, Git audit, and `npm audit` | Implemented, tested (10/10), live-verified | Local run `workflow_run_2b0379a5-9d5c-4de2-a38a-dee6a806221f` (`completed`, target unmodified) |
 | **Stage 2** | `nightwatch-stage2-sonarqube` | Read-only SonarQube Cloud Web API V1 issue search & Quality Gate measures | Implemented, tested (12/12), live-verified on sample project | Local run `workflow_run_4a5069dd-c1eb-459a-a6a0-acdb2b65d2ee` on `sharan31on_nightwatch-sample-app` (3 open findings, `alertStatus: "ERROR"`) |
 | **Stage 3** | `nightwatch-stage3-risk-analyst` | Local Ollama (`llama3.2:3b`) advisory risk analysis with strict schema & factual-grounding validation | Implemented, tested (12/12), live-verified | Local run `workflow_run_0f2f9752-00ba-4abe-a1d3-6319948a48a2` (3/3 assessed, 0 failures) |
 | **Stage 4** | `nightwatch-stage4-remediation` | Fail-closed remediation using an independent temporary Git clone, telemetry-disabled Tirion adapter, SHA-256 patch binding, and Omega human approval | Infrastructure implemented & mocked-tested (6/6); clone preflight passed; **live remediation blocked (`sandbox_unavailable`)** | Isolation preflight passed; no live remediation run |
@@ -266,8 +266,8 @@ npm test
 Latest verified run (Node `v22.24.0` under WSL Ubuntu):
 
 - **`npm run typecheck` (`tsc --noEmit`):** Passed (0 errors)
-- **`npm test` (`tsx --test tests/**/*.test.ts`):** **39 passed, 0 failed, 0 skipped** across **12 suites** (`duration_ms: 8369.712676`)
-  - Stage 1 (`tests/stage1-audit.test.ts`): 9/9 passed (target validation, self-scan block, URL credential redaction, read-only inventory/Git/`npm audit`, Omega checkpoint pause/resume)
+- **`npm test` (`tsx --test tests/**/*.test.ts`):** **40 passed, 0 failed, 0 skipped** across **12 suites**
+  - Stage 1 (`tests/stage1-audit.test.ts`): 10/10 passed (target validation, self-scan block, URL credential redaction, read-only inventory/Git/`npm audit`, `GIT_OPTIONAL_LOCKS=0` Git-read hardening, Omega checkpoint pause/resume)
   - Stage 2 (`tests/stage2-sonarqube.test.ts`): 12/12 passed (config/token safety, `not_connected` state, mocked pagination, `quality_gate_details` parsing, `429` retry, timeout, redirect block, checkpoint pause/resume)
   - Stage 3 (`tests/stage3-risk-analyst.test.ts`): 12/12 passed (loopback-only guard, strict ID-free & `impactArea`-free schema, priority calibration, factual-grounding regressions from live runs, partial-assessment counts, receipt preservation, Ollama errors, checkpoint pause/resume)
   - Stage 4 (`tests/stage4-remediation.test.ts`): 6/6 passed (explicit finding selection, clone-root & cleanup escape guards, fail-closed `sandbox_unavailable` & `telemetry_not_disabled` gates, secret-free Tirion env & deny list, content-based original-repo snapshot detecting same-size/same-mtime edits, diff scope/sensitive/symlink/binary rejection, approval/rejection/tampered-patch/wrong-SHA/dirty-target/moved-HEAD/valid-apply flows, no commit/merge/push, and breakpoint resume)
@@ -314,7 +314,7 @@ Do not conflate the separate sample target project with NightWatch's own SonarCl
 | SonarCloud Project Key | Repository | Quality Gate Status | Role |
 |---|---|---|---|
 | `sharan31on_nightwatch-sample-app` | Separate sample target app (`nightwatch-sample-app`) | `alertStatus: "ERROR"` (`new_security_rating` actual `4` > threshold `1`; 3 real open findings) | Genuine sample-project evidence consumed by local NightWatch Stage 2 & Stage 3 workflows |
-| `sharan31on_nightwatch` | NightWatch itself (`nightwatch`) | **`Not computed`** (neither `ERROR` nor passing) | Separate SonarCloud project created for the hackathon's Quality Gate requirement; **not** targeted by local Stage 1/Stage 4 workflows (Stage 2 API querying is not blocked by `validateTargetRepoPath()` and queries `SONARQUBE_PROJECT_KEY`) |
+| `sharan31on_nightwatch` | NightWatch itself (`nightwatch`) | **`PASSED`** (built-in **Sonar way** gate; Automatic Analysis enabled; commit `27c03ec8` matching GitHub `main` `27c03ec`; **19 open issues**, including **1 low-impact security issue**) | Separate SonarCloud project created for the hackathon's Quality Gate requirement; **not** targeted by local Stage 1/Stage 4 workflows (Stage 2 API querying is not blocked by `validateTargetRepoPath()` and queries `SONARQUBE_PROJECT_KEY`) |
 
 ### Verified Local Evidence Summary
 
@@ -323,7 +323,7 @@ Do not conflate the separate sample target project with NightWatch's own SonarCl
   - `javascript:S4790` (`VULNERABILITY`, `legacySeverity: CRITICAL`, `SECURITY:HIGH`) — `src/user-service.js:26`
   - `javascript:S2245` (`VULNERABILITY`, `legacySeverity: MAJOR`, `SECURITY:MEDIUM`) — `src/user-service.js:34`
   - `javascript:S8786` (`CODE_SMELL`, `legacySeverity: MAJOR`, `RELIABILITY:MEDIUM`) — `src/validation.js:11`
-  - **Quality Gate (`sharan31on_nightwatch-sample-app`):** `alertStatus: "ERROR"` (1 failing condition: `new_security_rating` actual `4` > threshold `1`). **Not passing.** (By contrast, NightWatch's own SonarCloud project `sharan31on_nightwatch` currently reports `Not computed`.)
+  - **Quality Gate (`sharan31on_nightwatch-sample-app`):** `alertStatus: "ERROR"` (1 failing condition: `new_security_rating` actual `4` > threshold `1`). **Not passing.** (By contrast, NightWatch's own SonarCloud project `sharan31on_nightwatch` reports Quality Gate **`PASSED`** under the built-in Sonar way gate with Automatic Analysis enabled at commit `27c03ec8`, matching GitHub `main` commit `27c03ec`; 19 open issues remain, including one low-impact security issue.)
 - **Stage 3 (Live local Ollama `llama3.2:3b`):** `workflow_run_0f2f9752-00ba-4abe-a1d3-6319948a48a2` (`nightwatch-stage3-risk-analyst`) assessed all 3 real findings with `assessmentFailures: []`, `overallStatus: "completed"`, deterministic `qualityGateVerdict: "FAILED"`, `priorityCounts: { critical: 1, medium: 2 }`:
   - `S4790`: `impactArea: "security"`, `priority: "critical"`, `confidence: 0.8`, `manual_security_review`, hedged sensitive-context phrasing.
   - `S2245`: `impactArea: "security"`, `priority: "medium"`, `confidence: 0.8`, `manual_security_review`, `MAJOR`→`MEDIUM` aligned.
@@ -334,7 +334,7 @@ Do not conflate the separate sample target project with NightWatch's own SonarCl
 ### Reproducing the Demo Locally
 
 ```bash
-# 1. Verify types and all 39 automated tests
+# 1. Verify types and all 40 automated tests
 npm run typecheck
 npm test
 
