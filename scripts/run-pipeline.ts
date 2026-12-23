@@ -1117,10 +1117,10 @@ export async function runNightWatchPipeline(
 
       const evidencePath = result.evidenceFilePath!;
       let evidenceSha256: string;
-      try {
-        evidenceSha256 = computeFileSha256(evidencePath);
-      } catch (err) {
-        const msg = `[missing_evidence] Completed ${stage} evidence file could not be hashed (${evidencePath}): ${formatError(err, env)}`;
+      const failCompletedStageVerification = (
+        failureKind: "missing_evidence" | "terminal_tool_failure",
+        msg: string
+      ) => {
         updateStageEntry(stage, {
           runId: result.record.id,
           workflowId: result.record.workflowId,
@@ -1130,16 +1130,23 @@ export async function runNightWatchPipeline(
           evidenceFilePath: evidencePath,
           startedAt: result.record.startedAt ?? activeManifestRef().stages[stage].startedAt,
           endedAt: result.record.endedAt ?? new Date().toISOString(),
-          failureKind: "missing_evidence",
+          failureKind,
           error: msg
         });
         stageSummaries[stage] = buildStageSummary(result, env, {
           error: msg,
           resumed: resumingStage,
           retried: retryingStage,
-          failureKind: "missing_evidence"
+          failureKind
         });
         return finish(interruption.isRequested() ? "interrupted" : "failed", stage, msg);
+      };
+
+      try {
+        evidenceSha256 = computeFileSha256(evidencePath);
+      } catch (err) {
+        const msg = `[missing_evidence] Completed ${stage} evidence file could not be hashed (${evidencePath}): ${formatError(err, env)}`;
+        return failCompletedStageVerification("missing_evidence", msg);
       }
 
       // Cross-check freshly written evidence against containment & identity invariants.
@@ -1158,25 +1165,7 @@ export async function runNightWatchPipeline(
         );
       } catch (err) {
         const msg = formatError(err, env);
-        updateStageEntry(stage, {
-          runId: result.record.id,
-          workflowId: result.record.workflowId,
-          status: interruption.isRequested() ? "interrupted" : "failed",
-          recordStatus: result.record.status,
-          overallStatus: result.report?.overallStatus ?? null,
-          evidenceFilePath: evidencePath,
-          startedAt: result.record.startedAt ?? activeManifestRef().stages[stage].startedAt,
-          endedAt: result.record.endedAt ?? new Date().toISOString(),
-          failureKind: "terminal_tool_failure",
-          error: msg
-        });
-        stageSummaries[stage] = buildStageSummary(result, env, {
-          error: msg,
-          resumed: resumingStage,
-          retried: retryingStage,
-          failureKind: "terminal_tool_failure"
-        });
-        return finish(interruption.isRequested() ? "interrupted" : "failed", stage, msg);
+        return failCompletedStageVerification("terminal_tool_failure", msg);
       }
 
       reportObjs[stage] = result.report as unknown as Record<string, unknown>;

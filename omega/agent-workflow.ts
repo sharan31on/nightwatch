@@ -1547,6 +1547,78 @@ function applyStreamEventToState(
   return next;
 }
 
+function finalizeAgentRunState(params: {
+  readonly state: AgentTaskState;
+  readonly statePath: string;
+  readonly runsDir: string;
+  readonly run: AgentWorkflowRunOutput;
+  readonly record: WorkflowRunRecord;
+  readonly env: NodeJS.ProcessEnv;
+  readonly isInterrupted?: () => boolean;
+  readonly resumedFromRunId?: string;
+  readonly fallbackError: string;
+  readonly logMessage: (status: AgentTaskStatus) => string;
+  readonly onStatePrepared?: (next: AgentTaskState) => void;
+}): AgentExecutionResult {
+  const { run, record, env, runsDir, statePath } = params;
+  const report = extractAgentReport(run);
+  const proposalDigest = params.resumedFromRunId !== undefined
+    ? (extractProposalDigestFromSteps(run) ?? params.state.proposalDigestSha256)
+    : extractProposalDigestFromSteps(run);
+  const tirionOut = report?.tirionRemediation ?? extractTirionResultFromSteps(run);
+  const interrupted = params.isInterrupted?.() === true;
+  const status: AgentTaskStatus = interrupted && run.status !== "succeeded"
+    ? "interrupted"
+    : run.status === "waiting"
+      ? params.state.currentStep === "human_approval"
+        ? "waiting_approval"
+        : "interrupted"
+      : run.status === "succeeded" && report
+        ? report.tirionRemediation.status === "apply_failed"
+          ? "failed"
+          : "completed"
+        : "failed";
+
+  let nextState: AgentTaskState = {
+    ...params.state,
+    omegaRunId: record.id,
+    ...(params.resumedFromRunId !== undefined ? { resumedFromRunId: params.resumedFromRunId } : {}),
+    status,
+    ...(proposalDigest ? { proposalDigestSha256: proposalDigest } : {}),
+    ...(tirionOut
+      ? {
+          stage4RunId: tirionOut.stage4RunId,
+          stage4ApprovalRequired: tirionOut.status === "waiting_approval",
+          stage4BaseSha: tirionOut.baseSha,
+          stage4PatchSha256: tirionOut.patchSha256,
+          stage4Status: tirionOut.status
+        }
+      : {}),
+    checkpointIds: [...new Set([...params.state.checkpointIds, ...record.run.checkpoints.map((c) => c.id)])],
+    endedAt: status === "completed" || status === "failed" ? new Date().toISOString() : null,
+    error:
+      status === "failed"
+        ? redactTextWithEnv(report?.tirionRemediation.error ?? extractWorkflowError(run) ?? params.fallbackError, env)
+        : null
+  };
+  nextState = appendLog(nextState, status === "failed" ? "error" : "info", "agent", params.logMessage(status), env);
+  params.onStatePrepared?.(nextState);
+
+  const evidenceFilePath = writeAgentEvidenceFile(runsDir, record, nextState, report, env);
+  nextState = { ...nextState, evidenceFilePath };
+  params.onStatePrepared?.(nextState);
+  writeAgentTaskStateAtomic(statePath, nextState, env);
+
+  return {
+    taskState: nextState,
+    statePath,
+    run,
+    record,
+    ...(report ? { report } : {}),
+    evidenceFilePath
+  };
+}
+
 export async function runNightWatchAgent(options: RunAgentOptions): Promise<AgentExecutionResult> {
   const env = options.deps?.env ?? process.env;
   const canonicalRepoPath = await validateTargetRepoPath(options.targetRepoPath);
@@ -1710,66 +1782,20 @@ export async function runNightWatchAgent(options: RunAgentOptions): Promise<Agen
       }
     });
 
-    const report = extractAgentReport(run);
-    const proposalDigest = extractProposalDigestFromSteps(run);
-    const tirionOut = report?.tirionRemediation ?? extractTirionResultFromSteps(run);
-    const interrupted = options.isInterrupted?.() === true;
-    const status: AgentTaskStatus = interrupted && run.status !== "succeeded"
-      ? "interrupted"
-      : run.status === "waiting"
-        ? state.currentStep === "human_approval"
-          ? "waiting_approval"
-          : "interrupted"
-        : run.status === "succeeded" && report
-          ? report.tirionRemediation.status === "apply_failed"
-            ? "failed"
-            : "completed"
-          : "failed";
-
-    state = {
-      ...state,
-      omegaRunId: record.id,
-      status,
-      ...(proposalDigest ? { proposalDigestSha256: proposalDigest } : {}),
-      ...(tirionOut
-        ? {
-            stage4RunId: tirionOut.stage4RunId,
-            stage4ApprovalRequired: tirionOut.status === "waiting_approval",
-            stage4BaseSha: tirionOut.baseSha,
-            stage4PatchSha256: tirionOut.patchSha256,
-            stage4Status: tirionOut.status
-          }
-        : {}),
-      checkpointIds: [...new Set([...state.checkpointIds, ...record.run.checkpoints.map((c) => c.id)])],
-      endedAt: status === "completed" || status === "failed" ? new Date().toISOString() : null,
-      error:
-        status === "failed"
-          ? redactTextWithEnv(
-              report?.tirionRemediation.error ?? extractWorkflowError(run) ?? "Agent workflow did not complete.",
-              env
-            )
-          : null
-    };
-    state = appendLog(
+    return finalizeAgentRunState({
       state,
-      status === "failed" ? "error" : "info",
-      "agent",
-      `Run ${record.id} finished with task status=${status}.`,
-      env
-    );
-
-    const evidenceFilePath = writeAgentEvidenceFile(runsDir, record, state, report, env);
-    state = { ...state, evidenceFilePath };
-    writeAgentTaskStateAtomic(statePath, state, env);
-
-    return {
-      taskState: state,
       statePath,
+      runsDir,
       run,
       record,
-      ...(report ? { report } : {}),
-      evidenceFilePath
-    };
+      env,
+      ...(options.isInterrupted !== undefined ? { isInterrupted: options.isInterrupted } : {}),
+      fallbackError: "Agent workflow did not complete.",
+      logMessage: (status) => `Run ${record.id} finished with task status=${status}.`,
+      onStatePrepared: (next) => {
+        state = next;
+      }
+    });
   } catch (err) {
     const msg = redactTextWithEnv(err instanceof Error ? err.message : String(err), env);
     const status: AgentTaskStatus = options.isInterrupted?.() === true ? "interrupted" : "failed";
@@ -1990,67 +2016,21 @@ export async function resumeNightWatchAgent(options: ResumeAgentOptions): Promis
       );
     }
 
-    const report = extractAgentReport(run);
-    const proposalDigest = extractProposalDigestFromSteps(run) ?? state.proposalDigestSha256;
-    const tirionOut = report?.tirionRemediation ?? extractTirionResultFromSteps(run);
-    const interrupted = options.isInterrupted?.() === true;
-    const status: AgentTaskStatus = interrupted && run.status !== "succeeded"
-      ? "interrupted"
-      : run.status === "waiting"
-        ? state.currentStep === "human_approval"
-          ? "waiting_approval"
-          : "interrupted"
-        : run.status === "succeeded" && report
-          ? report.tirionRemediation.status === "apply_failed"
-            ? "failed"
-            : "completed"
-          : "failed";
-
-    state = {
-      ...state,
-      omegaRunId: record.id,
-      resumedFromRunId: previousRecord.id,
-      status,
-      ...(proposalDigest ? { proposalDigestSha256: proposalDigest } : {}),
-      ...(tirionOut
-        ? {
-            stage4RunId: tirionOut.stage4RunId,
-            stage4ApprovalRequired: tirionOut.status === "waiting_approval",
-            stage4BaseSha: tirionOut.baseSha,
-            stage4PatchSha256: tirionOut.patchSha256,
-            stage4Status: tirionOut.status
-          }
-        : {}),
-      checkpointIds: [...new Set([...state.checkpointIds, ...record.run.checkpoints.map((c) => c.id)])],
-      endedAt: status === "completed" || status === "failed" ? new Date().toISOString() : null,
-      error:
-        status === "failed"
-          ? redactTextWithEnv(
-              report?.tirionRemediation.error ?? extractWorkflowError(run) ?? "Agent resume did not complete.",
-              env
-            )
-          : null
-    };
-    state = appendLog(
+    return finalizeAgentRunState({
       state,
-      status === "failed" ? "error" : "info",
-      "agent",
-      `Resumed run ${record.id} (from ${previousRecord.id}) finished with status=${status}.`,
-      env
-    );
-
-    const evidenceFilePath = writeAgentEvidenceFile(runsDir, record, state, report, env);
-    state = { ...state, evidenceFilePath };
-    writeAgentTaskStateAtomic(statePath, state, env);
-
-    return {
-      taskState: state,
       statePath,
+      runsDir,
       run,
       record,
-      ...(report ? { report } : {}),
-      evidenceFilePath
-    };
+      env,
+      ...(options.isInterrupted !== undefined ? { isInterrupted: options.isInterrupted } : {}),
+      resumedFromRunId: previousRecord.id,
+      fallbackError: "Agent resume did not complete.",
+      logMessage: (status) => `Resumed run ${record.id} (from ${previousRecord.id}) finished with status=${status}.`,
+      onStatePrepared: (next) => {
+        state = next;
+      }
+    });
   } catch (err) {
     if (state) {
       const msg = redactTextWithEnv(err instanceof Error ? err.message : String(err), env);

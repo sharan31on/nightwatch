@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
@@ -81,49 +81,38 @@ function makeMockTirionClient(options: {
   });
 
   client.runRemediationPrompt = async (params) => {
+    const makeBlockedReceipt = (
+      status: "sandbox_unavailable" | "telemetry_not_disabled",
+      error: string
+    ) => ({
+      status,
+      binaryPath: client.config.binaryPath,
+      model: client.config.model,
+      args: [],
+      cwd: params.clonePath,
+      sandboxMode: "required" as const,
+      permissionMode: "fail-on-ask" as const,
+      allowTools: [],
+      denyTools: [],
+      startedAt: new Date().toISOString(),
+      endedAt: new Date().toISOString(),
+      durationMs: 0,
+      exitCode: null,
+      timedOut: false,
+      stdoutPreview: "",
+      stderrPreview: "",
+      errorCode: status,
+      error
+    });
+
     if (!params.sandboxCheck.available || params.sandboxCheck.mode !== "required") {
-      return {
-        status: "sandbox_unavailable",
-        binaryPath: client.config.binaryPath,
-        model: client.config.model,
-        args: [],
-        cwd: params.clonePath,
-        sandboxMode: "required",
-        permissionMode: "fail-on-ask",
-        allowTools: [],
-        denyTools: [],
-        startedAt: new Date().toISOString(),
-        endedAt: new Date().toISOString(),
-        durationMs: 0,
-        exitCode: null,
-        timedOut: false,
-        stdoutPreview: "",
-        stderrPreview: "",
-        errorCode: "sandbox_unavailable",
-        error: params.sandboxCheck.reason
-      };
+      return makeBlockedReceipt("sandbox_unavailable", params.sandboxCheck.reason);
     }
     if (!params.telemetryCheck.disabled) {
-      return {
-        status: "telemetry_not_disabled",
-        binaryPath: client.config.binaryPath,
-        model: client.config.model,
-        args: [],
-        cwd: params.clonePath,
-        sandboxMode: "required",
-        permissionMode: "fail-on-ask",
-        allowTools: [],
-        denyTools: [],
-        startedAt: new Date().toISOString(),
-        endedAt: new Date().toISOString(),
-        durationMs: 0,
-        exitCode: null,
-        timedOut: false,
-        stdoutPreview: "",
-        stderrPreview: "",
-        errorCode: "telemetry_not_disabled",
-        error: params.telemetryCheck.reason ?? "Telemetry not disabled."
-      };
+      return makeBlockedReceipt(
+        "telemetry_not_disabled",
+        params.telemetryCheck.reason ?? "Telemetry not disabled."
+      );
     }
 
     options.onRun?.(params.clonePath);
@@ -966,6 +955,63 @@ describe("NightWatch autonomous task-driven Omega agent", () => {
       })();
       assert.notEqual(bypassExit.code, 0);
       assert.match(bypassExit.stderr, /forbidden/i);
+    });
+  });
+
+  it("persists finalized omegaRunId and finish log if evidence writing fails after saveRun", async (t) => {
+    if (process.getuid?.() === 0) {
+      t.skip("chmod 0o500 does not block writes for root");
+      return;
+    }
+
+    await withTempDir("nw-agent-ev-fail-", async (baseDir) => {
+      const repoDir = path.join(baseDir, "target");
+      const runsDir = path.join(baseDir, "runs");
+      const storePath = path.join(baseDir, "state", "workflow-runs.json");
+      mkdirSync(repoDir, { recursive: true });
+      mkdirSync(path.join(runsDir, "agent"), { recursive: true });
+      initTempGitRepo(repoDir);
+
+      let lockedRunsDir = false;
+      try {
+        await assert.rejects(
+          () =>
+            runNightWatchAgent({
+              taskId: "task-ev-fail",
+              targetRepoPath: repoDir,
+              sonarProjectKey: PROJECT_KEY,
+              allowHostTests: false,
+              storePath,
+              runsDir,
+              onEvent(event) {
+                if (event.kind === "workflow.step.waiting" && !lockedRunsDir) {
+                  lockedRunsDir = true;
+                  chmodSync(runsDir, 0o500);
+                }
+              },
+              deps: {
+                sonarClient: makeMockSonarClient(),
+                ollamaClient: makeMockOllamaClient("valid"),
+                env: { SONARQUBE_TOKEN: FAKE_SONAR_TOKEN }
+              }
+            }),
+          /EACCES|permission denied/i
+        );
+      } finally {
+        if (lockedRunsDir) {
+          chmodSync(runsDir, 0o700);
+        }
+      }
+
+      const saved = loadAgentTaskState(runsDir, "task-ev-fail").state;
+      assert.equal(saved.status, "failed");
+      assert.ok(saved.omegaRunId, "omegaRunId must be preserved when evidence write fails");
+      assert.ok(saved.checkpointIds.length > 0, "checkpointIds must be preserved when evidence write fails");
+      assert.ok(
+        saved.logs.some((entry) => entry.message.includes("finished with task status=waiting_approval.")),
+        "prepared finish log entry must be preserved when evidence write fails"
+      );
+      assert.match(saved.error ?? "", /EACCES|permission denied/i);
     });
   });
 });
