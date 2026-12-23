@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
@@ -41,6 +40,7 @@ import {
   parsePipelineArgs,
   runNightWatchPipeline
 } from "../scripts/run-pipeline.js";
+import { initTempGitRepo } from "./test-git.js";
 
 function withTempDir(prefix: string, fn: (dir: string) => Promise<void> | void): Promise<void> {
   const dir = mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -51,25 +51,25 @@ function withTempDir(prefix: string, fn: (dir: string) => Promise<void> | void):
     });
 }
 
-function initTempGitRepo(repoDir: string): void {
-  const git = (args: string[]) =>
-    execFileSync("git", args, {
-      cwd: repoDir,
-      stdio: "pipe",
-      env: {
-        ...process.env,
-        GIT_AUTHOR_NAME: "Test User",
-        GIT_AUTHOR_EMAIL: "test@example.com",
-        GIT_COMMITTER_NAME: "Test User",
-        GIT_COMMITTER_EMAIL: "test@example.com"
-      }
-    });
-
-  git(["init", "-b", "main"]);
-  writeFileSync(path.join(repoDir, "README.md"), "# Sample Target\n", "utf8");
-  writeFileSync(path.join(repoDir, "index.js"), "console.log('ok');\n", "utf8");
-  git(["add", "."]);
-  git(["commit", "-m", "initial commit"]);
+function startInterruptedStage1(params: {
+  readonly pipelineId: string;
+  readonly runId: string;
+  readonly runsDir: string;
+  readonly storePath: string;
+  readonly ctrl: ReturnType<typeof createInterruptionController>;
+}) {
+  return runNightWatchPipeline({
+    pipelineId: params.pipelineId,
+    runsDir: params.runsDir,
+    storePath: params.storePath,
+    interruptionController: params.ctrl,
+    env: {},
+    async runStage1(opts) {
+      opts.onEvent?.(fakeCheckpointEvent(params.runId, "nightwatch-stage1-audit"));
+      params.ctrl.request("SIGINT");
+      throw new Error("interrupted");
+    }
+  });
 }
 
 function writeEvidenceFile(
@@ -1003,17 +1003,12 @@ describe("Integrated Stage 1-3 NightWatch pipeline", () => {
       const storePath = path.join(runsDir, "workflow-runs.json");
       const ctrl = createInterruptionController();
 
-      await runNightWatchPipeline({
+      await startInterruptedStage1({
         pipelineId: "pipe-drift",
+        runId: "s1-expected",
         runsDir,
         storePath,
-        interruptionController: ctrl,
-        env: {},
-        async runStage1(opts) {
-          opts.onEvent?.(fakeCheckpointEvent("s1-expected", "nightwatch-stage1-audit"));
-          ctrl.request("SIGINT");
-          throw new Error("interrupted");
-        }
+        ctrl
       });
 
       // 1. Unexpected workflowId emitted during resume fails closed.
@@ -1692,17 +1687,12 @@ describe("Integrated Stage 1-3 NightWatch pipeline", () => {
       const storePath = path.join(runsDir, "workflow-runs.json");
       const ctrl = createInterruptionController();
 
-      await runNightWatchPipeline({
+      await startInterruptedStage1({
         pipelineId: "pipe-keep-id",
+        runId: "s1-anchor",
         runsDir,
         storePath,
-        interruptionController: ctrl,
-        env: {},
-        async runStage1(opts) {
-          opts.onEvent?.(fakeCheckpointEvent("s1-anchor", "nightwatch-stage1-audit"));
-          ctrl.request("SIGINT");
-          throw new Error("interrupted");
-        }
+        ctrl
       });
 
       const failed = await runNightWatchPipeline({

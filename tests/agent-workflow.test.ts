@@ -29,6 +29,17 @@ function withTempDir(prefix: string, fn: (dir: string) => Promise<void>): Promis
   });
 }
 
+function setupStage4TestEnv(baseDir: string) {
+  const repoDir = path.join(baseDir, "target");
+  const runsDir = path.join(baseDir, "runs");
+  const cloneRoot = path.join(baseDir, "clones");
+  const patchesDir = path.join(baseDir, "patches");
+  const storePath = path.join(baseDir, "state", "workflow-runs.json");
+  mkdirSync(repoDir, { recursive: true });
+  const baseSha = initTempGitRepo(repoDir);
+  return { repoDir, runsDir, cloneRoot, patchesDir, storePath, baseSha };
+}
+
 function initTempGitRepo(repoDir: string): string {
   const git = (args: string[]) =>
     execFileSync("git", args, {
@@ -557,13 +568,7 @@ describe("NightWatch autonomous task-driven Omega agent", () => {
 
   it("integrates Stage 4 Tirion via isolated clone, persists redacted Stage 2 report, enforces SHA-bound approval, applies unstaged patch without commit/push, and never re-runs Tirion on resume", async () => {
     await withTempDir("nw-agent-tirion-ok-", async (baseDir) => {
-      const repoDir = path.join(baseDir, "target");
-      const runsDir = path.join(baseDir, "runs");
-      const cloneRoot = path.join(baseDir, "clones");
-      const patchesDir = path.join(baseDir, "patches");
-      const storePath = path.join(baseDir, "state", "workflow-runs.json");
-      mkdirSync(repoDir, { recursive: true });
-      const baseSha = initTempGitRepo(repoDir);
+      const { repoDir, runsDir, cloneRoot, patchesDir, storePath, baseSha } = setupStage4TestEnv(baseDir);
 
       let tirionCalls = 0;
       const tirionClient = makeMockTirionClient({
@@ -712,13 +717,7 @@ describe("NightWatch autonomous task-driven Omega agent", () => {
 
   it("cleanly rejects Stage 4 patch on human reject and fails closed on sandbox_unavailable, telemetry_not_disabled, missing findings, and moved HEAD", async () => {
     await withTempDir("nw-agent-tirion-guards-", async (baseDir) => {
-      const repoDir = path.join(baseDir, "target");
-      const runsDir = path.join(baseDir, "runs");
-      const cloneRoot = path.join(baseDir, "clones");
-      const patchesDir = path.join(baseDir, "patches");
-      const storePath = path.join(baseDir, "state", "workflow-runs.json");
-      mkdirSync(repoDir, { recursive: true });
-      const baseSha = initTempGitRepo(repoDir);
+      const { repoDir, runsDir, cloneRoot, patchesDir, storePath, baseSha } = setupStage4TestEnv(baseDir);
 
       // 1. Missing explicit finding keys fails closed immediately.
       await assert.rejects(

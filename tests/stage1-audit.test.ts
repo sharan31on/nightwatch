@@ -29,6 +29,7 @@ import {
   validateTargetRepoPath
 } from "../omega/security.js";
 import { NightWatchRunStore } from "../omega/store.js";
+import { initTempGitRepo as createBaseTempGitRepo } from "./test-git.js";
 
 function withTempDir(prefix: string, fn: (dir: string) => Promise<void>): Promise<void> {
   const dir = mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -38,30 +39,16 @@ function withTempDir(prefix: string, fn: (dir: string) => Promise<void>): Promis
 }
 
 function initTempGitRepo(repoDir: string): void {
-  const git = (args: string[]) =>
-    execFileSync("git", args, {
-      cwd: repoDir,
-      stdio: "pipe",
-      env: {
-        ...process.env,
-        GIT_AUTHOR_NAME: "Test User",
-        GIT_AUTHOR_EMAIL: "test@example.com",
-        GIT_COMMITTER_NAME: "Test User",
-        GIT_COMMITTER_EMAIL: "test@example.com"
-      }
-    });
-
-  git(["init", "-b", "main"]);
-  writeFileSync(path.join(repoDir, "README.md"), "# Sample Target\n", "utf8");
-  writeFileSync(path.join(repoDir, "index.js"), "console.log('hello');\n", "utf8");
-  // Deliberately track a fake .env file name (no real secret) to verify sensitive-filename detection.
-  writeFileSync(path.join(repoDir, ".env"), "APP_MODE=sample\n", "utf8");
-  git(["add", "."]);
-  git(["commit", "-m", "initial sample commit"]);
-  // Add a credential-bearing remote URL to verify URL sanitization never leaks tokens.
-  git(["remote", "add", "origin", "https://ghp_1234567890abcdefghijklmnop@github.com/example/sample.git"]);
-  // Leave one untracked file to verify dirty status detection.
-  writeFileSync(path.join(repoDir, "notes.txt"), "untracked note\n", "utf8");
+  createBaseTempGitRepo(repoDir, {
+    indexContent: "console.log('hello');\n",
+    commitMessage: "initial sample commit",
+    // Deliberately track a fake .env file name (no real secret) to verify sensitive-filename detection.
+    extraFiles: { ".env": "APP_MODE=sample\n" },
+    // Add a credential-bearing remote URL to verify URL sanitization never leaks tokens.
+    originUrl: "https://ghp_1234567890abcdefghijklmnop@github.com/example/sample.git",
+    // Leave one untracked file to verify dirty status detection.
+    untrackedFiles: { "notes.txt": "untracked note\n" }
+  });
 }
 
 function snapshotGitState(repoDir: string): string {

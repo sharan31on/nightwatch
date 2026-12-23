@@ -169,33 +169,37 @@ function parseAgentArgs(argv: readonly string[]): AgentCliArgs {
 }
 
 function printUsage(): void {
-  console.log("Usage:");
-  console.log("  npm run agent -- [options]");
-  console.log("  npm run agent -- --enable-tirion --findings <key1,key2> [--allow-path src/,tests/] [--clone-root <dir>]");
-  console.log("  npm run agent -- --resume <task-id> [--store <path>] [--runs-dir <path>]");
-  console.log("  npm run agent -- --approve <task-id> [--base-sha <sha> --patch-sha256 <sha256>] [--reviewer <name>] [--reason <text>]");
-  console.log("  npm run agent -- --reject <task-id> [--reviewer <name>] [--reason <text>]");
-  console.log("  npm run agent -- --status <task-id> [--runs-dir <path>]");
-  console.log("");
-  console.log("Options:");
-  console.log(`  --target <path>        External target repository (default: ${DEFAULT_PIPELINE_TARGET_REPO})`);
-  console.log(`  --project <key>        SonarQube Cloud project key (default: ${DEFAULT_PIPELINE_SONAR_PROJECT})`);
-  console.log(`  --branch <name>        SonarQube Cloud branch (default: ${DEFAULT_PIPELINE_SONAR_BRANCH})`);
-  console.log("  --stage2 <path>        Use an existing Stage 2 report JSON instead of live SonarQube fetch");
-  console.log(`  --model <name>         Local Ollama model (default: OLLAMA_MODEL or ${DEFAULT_OLLAMA_MODEL})`);
-  console.log("  --run-tests            Explicitly enable running target npm test (secret-stripped minimal env)");
-  console.log("  --enable-tirion        Delegate selected findings to Stage 4 Tirion (independent clone, required sandbox)");
-  console.log("  --findings <k1,k2>     Explicit Stage 2 finding keys required with --enable-tirion");
-  console.log("  --allow-path <p1,p2>   Optional allowed path prefixes for Stage 4 diff inspection (default: src/,tests/)");
-  console.log("  --clone-root <dir>     Optional isolated clone root outside NightWatch and target repo");
-  console.log("  --base-sha <sha>       Required with --approve when Stage 4 prepared a patch");
-  console.log("  --patch-sha256 <hash>  Required with --approve when Stage 4 prepared a patch");
-  console.log("  --task-id <id>         Explicit task ID for a new agent run");
-  console.log("  --store <path>         Override Omega workflow store path");
-  console.log("  --runs-dir <path>      Override evidence directory (task state saved in <runs-dir>/agent/)");
-  console.log("  --reviewer <name>      Human reviewer name for --approve/--reject");
-  console.log("  --reason <text>        Optional rationale for --approve/--reject");
-  console.log("  -h, --help             Show this help message");
+  console.log(
+    [
+      "Usage:",
+      "  npm run agent -- [options]",
+      "  npm run agent -- --enable-tirion --findings <key1,key2> [--allow-path src/,tests/] [--clone-root <dir>]",
+      "  npm run agent -- --resume <task-id> [--store <path>] [--runs-dir <path>]",
+      "  npm run agent -- --approve <task-id> [--base-sha <sha> --patch-sha256 <sha256>] [--reviewer <name>] [--reason <text>]",
+      "  npm run agent -- --reject <task-id> [--reviewer <name>] [--reason <text>]",
+      "  npm run agent -- --status <task-id> [--runs-dir <path>]",
+      "",
+      "Options:",
+      `  --target <path>        External target repository (default: ${DEFAULT_PIPELINE_TARGET_REPO})`,
+      `  --project <key>        SonarQube Cloud project key (default: ${DEFAULT_PIPELINE_SONAR_PROJECT})`,
+      `  --branch <name>        SonarQube Cloud branch (default: ${DEFAULT_PIPELINE_SONAR_BRANCH})`,
+      "  --stage2 <path>        Use an existing Stage 2 report JSON instead of live SonarQube fetch",
+      `  --model <name>         Local Ollama model (default: OLLAMA_MODEL or ${DEFAULT_OLLAMA_MODEL})`,
+      "  --run-tests            Explicitly enable running target npm test (secret-stripped minimal env)",
+      "  --enable-tirion        Delegate selected findings to Stage 4 Tirion (independent clone, required sandbox)",
+      "  --findings <k1,k2>     Explicit Stage 2 finding keys required with --enable-tirion",
+      "  --allow-path <p1,p2>   Optional allowed path prefixes for Stage 4 diff inspection (default: src/,tests/)",
+      "  --clone-root <dir>     Optional isolated clone root outside NightWatch and target repo",
+      "  --base-sha <sha>       Required with --approve when Stage 4 prepared a patch",
+      "  --patch-sha256 <hash>  Required with --approve when Stage 4 prepared a patch",
+      "  --task-id <id>         Explicit task ID for a new agent run",
+      "  --store <path>         Override Omega workflow store path",
+      "  --runs-dir <path>      Override evidence directory (task state saved in <runs-dir>/agent/)",
+      "  --reviewer <name>      Human reviewer name for --approve/--reject",
+      "  --reason <text>        Optional rationale for --approve/--reject",
+      "  -h, --help             Show this help message"
+    ].join("\n")
+  );
 }
 
 async function main(): Promise<void> {

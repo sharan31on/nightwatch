@@ -1329,20 +1329,24 @@ export async function runNightWatchPipeline(
 }
 
 function printUsage(): void {
-  console.log("Usage:");
-  console.log("  npm run pipeline -- [options]");
-  console.log("  npm run pipeline -- --resume <pipeline-id> [--retry-failed] [options]");
-  console.log("");
-  console.log("Options:");
-  console.log(`  --target <path>        Target repository path (default: ${DEFAULT_PIPELINE_TARGET_REPO})`);
-  console.log(`  --project <key>        SonarQube Cloud project key (default: ${DEFAULT_PIPELINE_SONAR_PROJECT})`);
-  console.log(`  --branch <name>        SonarQube Cloud branch (default: ${DEFAULT_PIPELINE_SONAR_BRANCH})`);
-  console.log(`  --model <name>         Local Ollama model (default: OLLAMA_MODEL or ${DEFAULT_OLLAMA_MODEL})`);
-  console.log("  --store <path>         Override Omega workflow store path");
-  console.log("  --runs-dir <path>      Override evidence output directory (manifests saved in <runs-dir>/pipelines/)");
-  console.log("  --resume <pipeline-id> Resume an interrupted/failed pipeline from its persisted manifest");
-  console.log("  --retry-failed         Explicitly start a new attempt for a terminal tool-level failure (preserves completed stages)");
-  console.log("  -h, --help             Show this help message");
+  console.log(
+    [
+      "Usage:",
+      "  npm run pipeline -- [options]",
+      "  npm run pipeline -- --resume <pipeline-id> [--retry-failed] [options]",
+      "",
+      "Options:",
+      `  --target <path>        Target repository path (default: ${DEFAULT_PIPELINE_TARGET_REPO})`,
+      `  --project <key>        SonarQube Cloud project key (default: ${DEFAULT_PIPELINE_SONAR_PROJECT})`,
+      `  --branch <name>        SonarQube Cloud branch (default: ${DEFAULT_PIPELINE_SONAR_BRANCH})`,
+      `  --model <name>         Local Ollama model (default: OLLAMA_MODEL or ${DEFAULT_OLLAMA_MODEL})`,
+      "  --store <path>         Override Omega workflow store path",
+      "  --runs-dir <path>      Override evidence output directory (manifests saved in <runs-dir>/pipelines/)",
+      "  --resume <pipeline-id> Resume an interrupted/failed pipeline from its persisted manifest",
+      "  --retry-failed         Explicitly start a new attempt for a terminal tool-level failure (preserves completed stages)",
+      "  -h, --help             Show this help message"
+    ].join("\n")
+  );
 }
 
 async function main(): Promise<void> {
