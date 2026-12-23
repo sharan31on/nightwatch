@@ -1,28 +1,45 @@
-import { EchoModelProvider, OmegaRuntime, ProviderRegistry, SkillRegistry, ToolRegistry, type AgentSpec } from "@future-agi/omega-core";
+import {
+  AgentWorkflowRunner,
+  OllamaChatProvider,
+  OmegaRuntime,
+  ProviderRegistry,
+  SkillRegistry,
+  ToolRegistry,
+  parseAgentWorkflow,
+  type AgentSpec
+} from "@future-agi/omega-core";
+
 import agentJson from "./omega.agent.json" with { type: "json" };
+import workflowJson from "./omega.workflow.json" with { type: "json" };
 import { scaffoldTools } from "./tools.js";
 import { scaffoldSkills } from "./skills.js";
 
 const agent = agentJson as AgentSpec;
-const providers = new ProviderRegistry().register(new EchoModelProvider());
+const workflow = parseAgentWorkflow(workflowJson);
+
+const providers = new ProviderRegistry().register(
+  new OllamaChatProvider({ model: "llama3.2:3b" })
+);
+
 const tools = new ToolRegistry();
-for (const tool of scaffoldTools) {
-  tools.register(tool);
-}
-// The spec's skills are registered too: a spec that declares a skill nothing registers is blocked
-// by the agent contract, so the generated app must supply every capability its own spec names.
+for (const item of scaffoldTools) tools.register(item);
+
 const skills = new SkillRegistry();
-for (const skill of scaffoldSkills) {
-  skills.register(skill);
-}
+for (const item of scaffoldSkills) skills.register(item);
+
 const runtime = new OmegaRuntime({ providers, tools, skills });
 
-const output = await runtime.run(agent, {
-  input: "hello from nightwatch",
-  sessionId: "init-session",
-  userId: "local-user",
-  workspaceId: "local-workspace"
+const runner = new AgentWorkflowRunner({
+  runtime,
+  agents: [agent]
 });
 
-console.log(output.content);
-console.error("Next: omega dev opens Studio, where you can run this agent and see each step.");
+const result = await runner.run(workflow, {
+  input: "Inspect sample-app. List its files, read its README, and report any code-quality or security risks. Do not modify files.",
+  sessionId: `nightwatch-${Date.now()}`,
+  userId: "nightwatch-runner",
+  workspaceId: "nightwatch-workspace"
+});
+
+console.log("NIGHTWATCH WORKFLOW RESULT");
+console.log(JSON.stringify(result, null, 2));

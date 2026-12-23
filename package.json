@@ -13,6 +13,7 @@
     "sonar": "tsx scripts/run-sonar.ts",
     "risk": "tsx scripts/run-risk-analysis.ts",
     "pipeline": "node --env-file=.env --import tsx scripts/run-pipeline.ts",
+    "agent": "node --env-file-if-exists=.env --import tsx scripts/run-agent.ts",
     "remediate": "tsx scripts/run-remediation.ts",
     "test": "tsx --test tests/**/*.test.ts",
     "prepack": "npm run check:scaffold"

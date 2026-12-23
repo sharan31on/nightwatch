@@ -8,7 +8,7 @@ Stage 1 local repository audit and Stage 4 remediation operate strictly on a sep
 
 > [!IMPORTANT]
 > **Honest Status Summary**
-> - **Implemented & automated-tested (45/45 passing):** Stage 1 (read-only repo audit), Stage 2 (SonarQube Cloud client & workflow), Stage 3 (local Ollama Risk Analyst & factual-grounding validators), the integrated Stage 1–3 pipeline (`scripts/run-pipeline.ts`), and Stage 4 (remediation orchestration infrastructure, independent clone manager, guards, approval gate, and mocked workflow tests).
+> - **Implemented & automated-tested (58/58 passing):** Stage 1 (read-only repo audit), Stage 2 (SonarQube Cloud client & workflow), Stage 3 (local Ollama Risk Analyst & factual-grounding validators), the integrated Stage 1–3 pipeline with durable manifest & resume (`omega/pipeline-manifest.ts`, `scripts/run-pipeline.ts`), and Stage 4 (remediation orchestration infrastructure, independent clone manager, guards, approval gate, and mocked workflow tests).
 > - **Live-verified (against the separate sample repo `nightwatch-sample-app`):** Stage 1 local audit, Stage 2 SonarQube Cloud read-only fetch for `sharan31on_nightwatch-sample-app` (`alertStatus: "ERROR"`, 3 open findings — **not** passing), Stage 3 local Ollama `llama3.2:3b` risk analysis (3/3 sample findings assessed, 0 failures), and Stage 4 independent Git clone isolation preflight.
 > - **SonarCloud project status (distinct from sample-app evidence):**
 >   - `sharan31on_nightwatch-sample-app` (separate sample repo): live Stage 2 result shows `alertStatus: "ERROR"` (1 failing condition: `new_security_rating` actual `4` > threshold `1`).
@@ -103,6 +103,7 @@ nightwatch/
 │   ├── sonarqube-tools.ts       # Stage 2 Omega tools
 │   ├── sonarqube-workflow.ts    # Stage 2 Omega workflow
 │   ├── ollama-client.ts         # Stage 3 loopback-only Ollama HTTP client
+│   ├── pipeline-manifest.ts     # Integrated pipeline atomic manifest & resume validation
 │   ├── risk-types.ts            # Stage 3 types & error codes
 │   ├── risk-schema.ts           # Stage 3 JSON schemas, deterministic derivations, factual validators
 │   ├── risk-tools.ts            # Stage 3 Omega tools & grounded prompts
@@ -231,12 +232,14 @@ Runs the existing Stage 1–3 Omega workflows sequentially via `node --env-file=
 
 ```bash
 npm run pipeline
+npm run pipeline -- --resume <pipeline-id>
+npm run pipeline -- --resume <pipeline-id> --retry-failed
 ```
 
 Execution sequence:
-1. **Stage 1 (`runStage1Audit`):** Read-only target repository audit.
-2. **Stage 2 (`runSonarQubeAudit`):** Read-only SonarQube Cloud analysis.
-3. **Stage 3 (`runRiskAnalysis`):** Local Ollama advisory risk analysis, passing Stage 2's actual `evidenceFilePath` directly as Stage 3's `reportPath`.
+1. **Stage 1 (`runStage1Audit` / `resumeStage1Audit`):** Read-only target repository audit.
+2. **Stage 2 (`runSonarQubeAudit` / `resumeSonarQubeAudit`):** Read-only SonarQube Cloud analysis.
+3. **Stage 3 (`runRiskAnalysis` / `resumeRiskAnalysis`):** Local Ollama advisory risk analysis, passing Stage 2's actual `evidenceFilePath` directly as Stage 3's `reportPath`.
 
 Supported options (matching `scripts/run-pipeline.ts`):
 
@@ -247,17 +250,25 @@ Supported options (matching `scripts/run-pipeline.ts`):
 | `--branch <name>` | `main` | SonarQube Cloud branch |
 | `--model <name>` | `OLLAMA_MODEL` or `llama3.2:3b` | Local Ollama model name |
 | `--store <path>` | Default Omega store path | Override Omega workflow store path |
-| `--runs-dir <path>` | Default `runs/` directory | Override evidence output directory |
+| `--runs-dir <path>` | Default `runs/` directory | Override evidence output directory (manifests saved in `<runs-dir>/pipelines/`) |
+| `--resume <pipeline-id>` | — | Resume an interrupted or failed pipeline from its persisted manifest |
+| `--retry-failed` | `false` | Explicitly start a new attempt for a terminal tool-level failure (`not_connected`, `completed_with_errors`, `ollama_unavailable`) while preserving completed stages |
 | `-h`, `--help` | — | Show usage help |
 
-Behavior and fail-closed guarantees:
-- **Sequential gating:** Stage 2 does not run unless Stage 1 completes cleanly with a valid report and `evidenceFilePath`. Stage 3 does not run unless Stage 2 completes cleanly with `issues.status === "succeeded"`, `issues.truncated === false`, `qualityGate.status === "succeeded"`, no `stepErrors`, a valid report, and `evidenceFilePath`. It rejects Stage 2 `not_connected` and `completed_with_errors`, as well as Stage 3 `ollama_unavailable` and `completed_with_errors`.
-- **JSON pipeline summary:** Prints a secret-redacted `nightwatch.pipeline-summary/v1` JSON object to stdout containing all three run IDs, workflow IDs, statuses, `overallStatus`, evidence file paths, timestamps, relevant finding counts, and `remediation: { enabled: false, tirionInvoked: false }`. Exits with code `1` on failure.
+Behavior, durable recovery, and fail-closed guarantees:
+- **Sequential gating:** Stage 2 does not run unless Stage 1 completes cleanly with a valid report, zero `stepErrors`, and a valid `evidenceFilePath`. Stage 3 does not run unless Stage 2 completes cleanly with `issues.status === "succeeded"`, `issues.truncated === false`, `qualityGate.status === "succeeded"`, zero `stepErrors`, a valid report, and `evidenceFilePath`. Stage 3 rejects `ollama_unavailable`, `completed_with_errors`, non-zero `failedCount`/`missingOrMismatchedCount`, and `stepErrors`.
+- **Durable pipeline manifest & exclusive lock:** Persists a secret-redacted `nightwatch.pipeline-manifest/v1` JSON file atomically via exclusive temp file (`wx`, mode `0o600`), `fsync`, `rename`, and best-effort parent-directory `fsync` inside `<runs-dir>/pipelines/` (mode `0o700`, Git-ignored under `runs/`). Acquires an exclusive lock (`<manifest>.lock`) for the entire execution/resume lifecycle and refuses concurrent runs (`pipeline_locked`); if lock initialization fails after creation, only the newly created lock owned by this process is removed. Redacts both pattern-matched secrets and exact runtime values of known secret environment variables (`SONARQUBE_TOKEN`, `OMEGA_MODEL_API_KEY`, and `*_TOKEN`/`*_API_KEY`/`*_SECRET`/`*_PASSWORD`/`*_PRIVATE_KEY`/`*_ACCESS_KEY`/`*_CREDENTIAL`) consistently across manifest writes, lock/manifest load errors, and printed summaries.
+- **Resume validation & terminal failure handling (`--resume <pipeline-id>`):** Avoids creating `<runs-dir>/pipelines/` or a lock file for nonexistent resume IDs. Validates manifest schema and `pipelineId` (blocking path traversal), checks explicitly provided CLI overrides against stored config (`config_mismatch`), requires `evidenceSha256` on completed stages (legacy manifests lacking `evidenceSha256` fail closed explicitly rather than skipping verification), verifies completed stages have unmodified evidence inside `<runs-dir>` (symlink-safe containment, matching `runId`/`workflowId`/`targetRepoPath`/`projectKey`, zero `stepErrors`/`failedCount`, valid Stage 2 `qualityGate.alertStatus`, `openIssueCount === findings.length`, and SHA-256 digest match), skips genuinely completed stages (preserving the original `endedAt` when re-resuming an already-completed pipeline), and resumes mid-workflow interrupted/running/error stages via `resume*` with `workflowId` and `resumedFromRunId` lineage verification before updating the manifest's active `runId` (`run_id_mismatch` — Omega 1.9.0 assigns a new `runId` on resume and records `metadata.resumedFromRunId` pointing to the prior run). If a stage has no stored `runId` or no resumable checkpoint, it fails closed (`no_resumable_checkpoint`) without starting a duplicate run. Because Omega records terminal tool-level failures (`not_connected`, `completed_with_errors`, `ollama_unavailable`) as completed tool outputs, plain `--resume` fails closed (`terminal_stage_failure`) rather than replaying cached failing outputs; fix the root cause and pass `--resume <pipeline-id> --retry-failed` to archive the prior attempt (`previousAttempts`) and explicitly start a new attempt for that stage.
+- **Stale-lock inspection & manual recovery:** NightWatch **never** automatically steals or deletes another process's `<manifest>.lock` file. If a previous run terminated abruptly (`SIGKILL` or power loss), inspect `<runs-dir>/pipelines/<pipeline-id>.json.lock` to read its `pid` and `acquiredAt`, verify with `ps -p <pid>` that the process is no longer running, remove only that specific stale lock file manually, and then run `npm run pipeline -- --resume <pipeline-id>`.
+- **Signal handling (`SIGINT` / `SIGTERM`):** First signal records the interruption request, writes `status: "interrupted"` atomically, lets the active workflow settle so any in-progress Omega checkpoint may finish (checkpoint persistence is **not** guaranteed), never marks an active stage `completed` unless validation passes, sets `failedStage: null` when stopping before an unstarted stage, and exits non-zero (`130` for `SIGINT`, `143` for `SIGTERM`). A second `SIGINT`/`SIGTERM` logs a warning that any in-flight checkpoint may not have been persisted, performs idempotent best-effort manifest update and lock release, and forces immediate exit (via `setImmediate` in the CLI; programmatic callers attaching `onForceExit` should likewise defer `process.exit()` so cleanup listeners run first).
+- **JSON pipeline summary:** Prints a secret-redacted `nightwatch.pipeline-summary/v1` JSON object to stdout containing `pipelineId`, `manifestFilePath`, `resumed`, `interrupted`, `exitCode`, all three run IDs, workflow IDs, statuses, `overallStatus`, evidence file paths, timestamps, relevant finding counts, and `remediation: { enabled: false, tirionInvoked: false }`.
 
 Limitations:
 - **Automatic remediation is disabled** in this integrated pipeline.
 - **Tirion is not invoked** by this pipeline.
 - **Stage 3 recommendations are advisory**, not authoritative — original SonarQube findings and Quality Gate results remain authoritative.
+- **Physical crash recovery has not yet been verified** by an actual external `SIGINT`/`SIGTERM`/`SIGKILL` interruption-and-restart run; real `FileWorkflowRunStore` checkpoint replay for Stage 1 is covered in automated tests alongside injected-runner tests for Stages 1–3.
+- **No `AbortSignal` propagation to active HTTP/Ollama calls:** A first `SIGINT`/`SIGTERM` waits for the active workflow call to settle (or time out); use a second signal to force immediate exit (risking loss of any in-flight checkpoint).
 - **A successful short pipeline run is not proof of the six-hour unattended-run requirement** (and neither a physical pull-the-plug test nor live Tirion remediation has been completed).
 
 ### Stage 4 — Remediation Workflow (Fail-Closed)
@@ -304,8 +315,8 @@ npm test
 Latest verified run (Node `v22.24.0` under WSL Ubuntu):
 
 - **`npm run typecheck` (`tsc --noEmit`):** Passed (0 errors)
-- **`npm test` (`tsx --test tests/**/*.test.ts`):** **45 passed, 0 failed, 0 skipped** across **13 suites**
-  - Integrated Pipeline (`tests/pipeline.test.ts`): 5/5 passed (sequential Stage 1 → 2 → 3 execution and defaults, Stage 2 `evidenceFilePath` → Stage 3 `reportPath` handoff, fail-closed gating across Stage 1/2/3 failures, CLI arg parsing/validation, and `package.json` `--env-file=.env` script check)
+- **`npm test` (`tsx --test tests/**/*.test.ts`):** **58 passed, 0 failed, 0 skipped** across **13 suites**
+  - Integrated Pipeline (`tests/pipeline.test.ts`): 18/18 passed (sequential execution with SHA-256 atomic manifest & exclusive lock, `--retry-failed` handling for terminal tool-level failures, strict evidence containment/symlink/identity/stepErrors/failedCount/SHA-256/legacy-missing-SHA/Stage 2 `alertStatus` & `openIssueCount` checks, first/second/multi-signal `SIGINT`/`SIGTERM` handling with `failedStage: null` pre-stage interruption & valid Stage 3 signal exit, opaque runtime secret redaction including `ACCESS_KEY`/`CREDENTIAL`, real `FileWorkflowRunStore` Stage 1 checkpoint replay & `running`-stage recovery, preserved `endedAt` on re-resume, atomic-write failure preservation, lineage verification before `runId` overwrite, Stage 1/2/3 interruption resume, missing/invalid/wrong-schema/path-traversal manifests, nonexistent resume ID no-mkdir guard, lock-init cleanup, config mismatch, non-interrupted missing checkpoint, full Stage 1/2/3 fail-closed matrix, CLI arg parsing & `package.json` `--env-file=.env` check)
   - Stage 1 (`tests/stage1-audit.test.ts`): 10/10 passed (target validation, self-scan block, URL credential redaction, read-only inventory/Git/`npm audit`, `GIT_OPTIONAL_LOCKS=0` Git-read hardening, Omega checkpoint pause/resume)
   - Stage 2 (`tests/stage2-sonarqube.test.ts`): 12/12 passed (config/token safety, `not_connected` state, mocked pagination, `quality_gate_details` parsing, `429` retry, timeout, redirect block, checkpoint pause/resume)
   - Stage 3 (`tests/stage3-risk-analyst.test.ts`): 12/12 passed (loopback-only guard, strict ID-free & `impactArea`-free schema, priority calibration, factual-grounding regressions from live runs, partial-assessment counts, receipt preservation, Ollama errors, checkpoint pause/resume)
@@ -373,7 +384,7 @@ Do not conflate the separate sample target project with NightWatch's own SonarCl
 ### Reproducing the Demo Locally
 
 ```bash
-# 1. Verify types and all 45 automated tests
+# 1. Verify types and all 58 automated tests
 npm run typecheck
 npm test
 
