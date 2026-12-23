@@ -872,9 +872,7 @@ export function createAgentWorkflowTools(deps: AgentWorkflowDependencies = {}): 
         const gateOut = readStepContent<VerificationGateDecision>(prep.run, "evaluate_verification_gate");
 
         const report = prep.report;
-        const effectivePrefixes = report?.environment
-          ? reqOut?.allowedPathPrefixes ?? allowedPrefixes
-          : reqOut?.allowedPathPrefixes ?? allowedPrefixes;
+        const effectivePrefixes = reqOut?.allowedPathPrefixes ?? allowedPrefixes;
 
         if (prep.run.status === "waiting" && gateOut?.passed === true && diffOut?.patchSha256 && reqOut?.baseSha) {
           return toJsonObject<AgentTirionRemediationResult>({
@@ -1509,7 +1507,7 @@ function applyStreamEventToState(
       env
     );
   } else if (event.kind === "workflow.step.finished") {
-    const startedMs = prevStep.startedAt ? Date.parse(prevStep.startedAt) : NaN;
+    const startedMs = prevStep.startedAt ? Date.parse(prevStep.startedAt) : Number.NaN;
     const endedMs = Date.parse(event.timestamp);
     const durationMs = Number.isFinite(startedMs) && Number.isFinite(endedMs) ? Math.max(0, endedMs - startedMs) : null;
     const completedSteps = next.completedSteps.includes(stepName)
